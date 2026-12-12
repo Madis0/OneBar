@@ -303,8 +303,10 @@ public class OneBarElements {
                     value += arrowRight + Calculations.makeFraction(playerProperties.witherHealth, config.textSettings.estimatesItalic);
                 if (playerProperties.isWardenAngry)
                     value += arrowRight + Calculations.makeFraction(0, config.textSettings.estimatesItalic);
-                if (playerProperties.isGettingFreezeDamage)
+                if (playerProperties.isGettingFreezeDamage && !playerProperties.hasFreezingEffect)
                     value += arrowRight + Calculations.makeFraction(0, config.textSettings.estimatesItalic);
+                if (playerProperties.isGettingFreezeDamage && playerProperties.hasFreezingEffect)
+                    value += arrowRight + Calculations.makeFraction(playerProperties.freezingEffectHealthEstimate, config.textSettings.estimatesItalic);
                 if (playerProperties.isBurningOnFire)
                     value += arrowRight + Calculations.makeFraction(0, config.textSettings.estimatesItalic);
                 if (playerProperties.isDrowning)

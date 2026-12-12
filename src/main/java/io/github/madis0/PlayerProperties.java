@@ -145,6 +145,7 @@ public class PlayerProperties {
     public final boolean isGettingFreezeDamage;
     public final boolean hasFreezingEffect;
     public final boolean hasFreezingResistance;
+    public int freezingEffectHealthEstimate;
 
     public int maxLevitationTimeRaw;
     public final int levitationTimeRaw;
@@ -390,6 +391,18 @@ public class PlayerProperties {
                 playerEntity.getItemBySlot(EquipmentSlot.LEGS).getItem() == Items.LEATHER_LEGGINGS ||
                 playerEntity.getItemBySlot(EquipmentSlot.FEET).getItem() == Items.LEATHER_BOOTS);
         isGettingFreezeDamage = playerEntity.isFullyFrozen() && !difficulty.equals(Difficulty.PEACEFUL);
+        freezingEffectHealthEstimate = health;
+        MobEffectInstance freezingEffect = playerEntity.getEffect(MobEffects.FREEZING);
+        if (freezingEffect != null && !hasFreezingResistance && !difficulty.equals(Difficulty.PEACEFUL)) {
+            if (freezingEffect.isInfiniteDuration()) {
+                freezingEffectHealthEstimate = 0;
+            } else {
+                int ticksUntilFullyFrozen = Math.max(maxFreezeRaw - freezeRaw, 0);
+                int ticksFullyFrozen = Math.max(freezingEffect.getDuration() - ticksUntilFullyFrozen, 0);
+                float estimatedDamage = ticksFullyFrozen * 1.5F / 40; // 1.5 health every 40 ticks
+                freezingEffectHealthEstimate = Mth.ceil(Math.max(healthRaw - estimatedDamage, 0));
+            }
+        }
 
         maxLevitationTimeRaw = 200;
         levitationTimeRaw = hasLevitation ? Math.max(Objects.requireNonNull(playerEntity.getEffect(MobEffects.LEVITATION)).getDuration(), 0) : 0;
