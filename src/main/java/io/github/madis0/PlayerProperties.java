@@ -414,13 +414,13 @@ public class PlayerProperties {
         levitationTime = levitationTimeRaw / (int) Calculations.getPrettyDivisor(maxLevitationTimeRaw, maxLevitationTime);
 
         belowBlockYRaw = playerEntity.getY();
-        double y = (int)playerEntity.getY();
+        double y = Math.floor(playerEntity.getY()) + 1;
         double voidLimit = -128;
         BlockState state; //TODO: use material to determine fall damage
         if(playerEntity.level() != null && (!playerEntity.onGround() || playerEntity.isShiftKeyDown())){
             var world = playerEntity.level();
-            var x = (int)playerEntity.getX();
-            var z = (int)playerEntity.getZ();
+            var x = Mth.floor(playerEntity.getX());
+            var z = Mth.floor(playerEntity.getZ());
             while((state = world.getBlockState(new BlockPos(x, (int)--y, z))).isAir() && y >= voidLimit) { //TODO: detect if block is solid and what height it has
                 belowBlockYRaw = y;
             }
