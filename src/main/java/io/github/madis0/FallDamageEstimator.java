@@ -17,6 +17,9 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BigDripleafBlock;
+import net.minecraft.world.level.block.Fallable;
+import net.minecraft.world.level.block.SmallDripleafBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -57,7 +60,8 @@ public final class FallDamageEstimator {
     private record BlockFallModifier(float distanceMultiplier, float damageMultiplier) {}
 
     public static Estimate estimate(Player player, double startY) {
-        var landing = findLanding(player, startY);
+        BlockPos unstableSupport = findUnstableSupport(player);
+        var landing = findLanding(player, startY, unstableSupport);
         if (landing == null) {
             return new Estimate(0, startY, 0, Mth.ceil(player.getHealth()));
         }
@@ -83,7 +87,35 @@ public final class FallDamageEstimator {
         return new Estimate(fallHeight, landing.y(), damage, healthAfterFall);
     }
 
-    private static Landing findLanding(Player player, double startY) {
+    private static BlockPos findUnstableSupport(Player player) {
+        if (!player.onGround()) {
+            return null;
+        }
+
+        int x = Mth.floor(player.getX());
+        int y = Mth.floor(player.getY() - FALL_DISTANCE_TOLERANCE);
+        int z = Mth.floor(player.getZ());
+        BlockPos supportPos = new BlockPos(x, y, z);
+        BlockState supportState = player.level().getBlockState(supportPos);
+        var block = supportState.getBlock();
+        if (!(block instanceof Fallable || block instanceof BigDripleafBlock || block instanceof SmallDripleafBlock)) {
+            return null;
+        }
+
+        VoxelShape shape = supportState.getCollisionShape(player.level(), supportPos, CollisionContext.of(player));
+        if (shape.isEmpty()) {
+            return null;
+        }
+
+        double top = shape.max(Direction.Axis.Y, player.getX() - x, player.getZ() - z);
+        if (!Double.isFinite(top) || Math.abs(y + top - player.getY()) > FALL_DISTANCE_TOLERANCE) {
+            return null;
+        }
+
+        return supportPos;
+    }
+
+    private static Landing findLanding(Player player, double startY, BlockPos ignoredSupport) {
         var level = player.level();
         int x = Mth.floor(player.getX());
         int z = Mth.floor(player.getZ());
@@ -102,7 +134,7 @@ public final class FallDamageEstimator {
                     : Double.NEGATIVE_INFINITY;
             VoxelShape shape = state.getCollisionShape(level, pos, CollisionContext.of(player));
             double collisionSurfaceY = Double.NEGATIVE_INFINITY;
-            if (!shape.isEmpty()) {
+            if (!pos.equals(ignoredSupport) && !shape.isEmpty()) {
                 double top = shape.max(Direction.Axis.Y, player.getX() - x, player.getZ() - z);
                 if (Double.isFinite(top)) {
                     double surfaceY = y + top;
