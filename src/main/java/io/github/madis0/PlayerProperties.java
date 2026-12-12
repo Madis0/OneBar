@@ -29,7 +29,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import java.text.DecimalFormat;
@@ -413,34 +412,25 @@ public class PlayerProperties {
         maxLevitationTime = maxLevitationTimeRaw / 20;
         levitationTime = levitationTimeRaw / (int) Calculations.getPrettyDivisor(maxLevitationTimeRaw, maxLevitationTime);
 
-        belowBlockYRaw = playerEntity.getY();
-        double y = Math.floor(playerEntity.getY()) + 1;
-        double voidLimit = -128;
-        BlockState state; //TODO: use material to determine fall damage
-        if(playerEntity.level() != null && (!playerEntity.onGround() || playerEntity.isShiftKeyDown())){
-            var world = playerEntity.level();
-            var x = Mth.floor(playerEntity.getX());
-            var z = Mth.floor(playerEntity.getZ());
-            while((state = world.getBlockState(new BlockPos(x, (int)--y, z))).isAir() && y >= voidLimit) { //TODO: detect if block is solid and what height it has
-                belowBlockYRaw = y;
-            }
-        }
+        var normalFallEstimate = FallDamageEstimator.estimate(playerEntity, playerEntity.getY());
+        belowBlockYRaw = normalFallEstimate.landingY();
         belowBlockY = (int) Math.round(belowBlockYRaw);
 
         if(playerEntity.hasEffect(MobEffects.LEVITATION)){
             var effect = playerEntity.getEffect(MobEffects.LEVITATION);
             var estHeight = (Objects.requireNonNull(effect).getAmplifier() + 1) * 0.9 * ((float) effect.getDuration() / 20);
             levitationResultYRaw = playerEntity.getY() + estHeight;
-            levitationFallHeightRaw = getFallingHeightEstimate(playerEntity, levitationResultYRaw - belowBlockYRaw);
+            var levitationFallEstimate = FallDamageEstimator.estimate(playerEntity, levitationResultYRaw);
+            levitationFallHeightRaw = levitationFallEstimate.fallHeight();
 
             levitationFallHeight = (int) Math.round(levitationFallHeightRaw); //Round to avoid excessive flickering
-            levitationFallHurts = levitationFallHeight > 3;
-            levitationFallHealthEstimate = getFallingHealthEstimate(healthRaw, levitationFallHeight, levitationFallHurts);
+            levitationFallHurts = levitationFallEstimate.hurts();
+            levitationFallHealthEstimate = levitationFallEstimate.healthAfterFall();
         }
-        normalFallHeightRaw = getFallingHeightEstimate(playerEntity, playerEntity.getY() - belowBlockYRaw);
+        normalFallHeightRaw = normalFallEstimate.fallHeight();
 
-        normalFallHurts = normalFallHeightRaw > 3;
-        normalFallHealthEstimate = getFallingHealthEstimate(healthRaw, normalFallHeightRaw, normalFallHurts);
+        normalFallHurts = normalFallEstimate.hurts();
+        normalFallHealthEstimate = normalFallEstimate.healthAfterFall();
         normalFallHeightDisplay = new DecimalFormat("0.#").format(normalFallHeightRaw);
 
         badOmenLevel = hasBadOmen ? Objects.requireNonNull(playerEntity.getEffect(MobEffects.BAD_OMEN)).getAmplifier() + 1: 0;
@@ -617,39 +607,6 @@ public class PlayerProperties {
 
     public static void setLocatorBarAvailable(boolean isAvailable){
         locatorBarAvailable = isAvailable;
-    }
-
-    private double getFallingHeightEstimate(Player playerEntity, double height){
-        //TODO: not precise enough
-        /*
-        ItemStack[] armorTypes = {
-                playerEntity.getEquippedStack(EquipmentSlot.HEAD),
-                playerEntity.getEquippedStack(EquipmentSlot.CHEST),
-                playerEntity.getEquippedStack(EquipmentSlot.LEGS),
-                playerEntity.getEquippedStack(EquipmentSlot.FEET)
-        };
-
-        for (var piece : armorTypes) {
-            height = (height * (1 - (4 * ((double)EnchantmentHelper.getLevel(Enchantments.PROTECTION, piece) / 100))));
-            height = (height * (1 - (12 * ((double)EnchantmentHelper.getLevel(Enchantments.FEATHER_FALLING, piece) / 100))));
-        }
-        */
-        // TODO: figure out fall speed in ticks and compare it with effect duration
-        /*
-        if(playerEntity.hasStatusEffect(StatusEffects.JUMP_BOOST))
-            height = height - (playerEntity.getStatusEffect(StatusEffects.JUMP_BOOST).getAmplifier() + 1);
-        if(playerEntity.hasStatusEffect(StatusEffects.RESISTANCE))
-            height = (height * (1 - ((float)resistancePercent / 100)));
-        if(playerEntity.hasStatusEffect(StatusEffects.SLOW_FALLING)) height = 0;
-        */
-        return height;
-    }
-
-    private int getFallingHealthEstimate(float health, double height, boolean hurts){
-        double value = hurts ? (health - Math.max(0, height - 3)) : health;
-        if(value == 0) value = 1; // Fatal height is always +0.5 blocks of the estimate
-        if(value <= -1) value = 0;
-        return Mth.ceil(value);
     }
 
     private Warden getClosestWarden(Player player){
