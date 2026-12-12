@@ -134,9 +134,12 @@ public class PlayerProperties {
     public final boolean isSuffocating;
 
     public final boolean isOnFire;
+    public final boolean isInFireOrLava;
     public final boolean isBurningOnFire;
-    public static boolean isBurningOnSoulFire;
     public int burningMultiplier;
+    private static Player fireSourceContactPlayer;
+    private static int fireSourceContactTick = Integer.MIN_VALUE;
+    private static int fireSourceContactMultiplier;
 
     public final int maxFreezeRaw;
     public final int freezeRaw;
@@ -361,6 +364,9 @@ public class PlayerProperties {
         isSuffocating = playerEntity.isInWall();
 
         isOnFire = playerEntity.isOnFire();
+        boolean isInLava = playerEntity.isInLava();
+        int fireSourceMultiplier = getFireSourceContactMultiplier(playerEntity);
+        isInFireOrLava = isInLava || fireSourceMultiplier > 0;
 
         int currentFireTicks = playerEntity.getRemainingFireTicks();
 
@@ -368,16 +374,14 @@ public class PlayerProperties {
         final int BURNING_FIRE_TICKS = 160;
         final int IN_LAVA_FIRE_TICKS = 300;
 
-        if (currentFireTicks != BURNING_FIRE_TICKS) {
-            isBurningOnSoulFire = false;
-        }
-
-        if (currentFireTicks == NO_FIRE_TICKS && isOnFire) {
+        if (isInLava || currentFireTicks == IN_LAVA_FIRE_TICKS) {
+            burningMultiplier = 4;
+        } else if (fireSourceMultiplier > 0) {
+            burningMultiplier = fireSourceMultiplier;
+        } else if (currentFireTicks == NO_FIRE_TICKS && isOnFire) {
             burningMultiplier = 1; // Burning in air.
         } else if (currentFireTicks == BURNING_FIRE_TICKS) {
-            burningMultiplier = isBurningOnSoulFire ? 3 : 2; // 3 for soul fire, 2 for normal fire.
-        } else if (currentFireTicks == IN_LAVA_FIRE_TICKS) {
-            burningMultiplier = 4; // Burning in lava.
+            burningMultiplier = 2; // Burning in fire.
         }
 
         isBurningOnFire = isOnFire && !hasFireResistance;
@@ -592,8 +596,23 @@ public class PlayerProperties {
         }
     }
 
-    public static void setPlayerBurningOnSoulFire(boolean isBurning){
-        isBurningOnSoulFire = isBurning;
+    public static void markFireSourceContact(Player player, int multiplier) {
+        if (fireSourceContactPlayer != player || fireSourceContactTick != player.tickCount) {
+            fireSourceContactPlayer = player;
+            fireSourceContactTick = player.tickCount;
+            fireSourceContactMultiplier = multiplier;
+            return;
+        }
+
+        fireSourceContactMultiplier = Math.max(fireSourceContactMultiplier, multiplier);
+    }
+
+    private static int getFireSourceContactMultiplier(Player player) {
+        if (fireSourceContactPlayer != player || fireSourceContactTick != player.tickCount) {
+            return 0;
+        }
+
+        return fireSourceContactMultiplier;
     }
 
     public static void setLocatorBarAvailable(boolean isAvailable){

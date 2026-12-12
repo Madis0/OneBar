@@ -251,7 +251,7 @@ public class OneBarElements {
     }
 
     private void fireBar(){
-        if (playerProperties.isOnFire && !playerProperties.hasFireResistance){
+        if ((playerProperties.isOnFire || playerProperties.isInFireOrLava) && !playerProperties.hasFireResistance){
             renderRightToLeftBar((playerProperties.maxHealthRaw - playerProperties.healthRaw) + playerProperties.burningMultiplier, playerProperties.maxHealthRaw, config.badThings.fireColor);
         }
     }
@@ -353,9 +353,9 @@ public class OneBarElements {
                 value += minus + Calculations.emojiOrText("text.onebar.freezeEmoji", "text.onebar.freeze", false, Calculations.makeFraction(playerProperties.freeze, false));
             if (playerProperties.isFreezing && playerProperties.hasFreezingResistance)
                 value += minus + para + "m" + Calculations.emojiOrText("text.onebar.freezeEmoji", "text.onebar.freeze", false, Calculations.makeFraction(playerProperties.freeze, false) + para + "r");
-            if (playerProperties.isOnFire && !playerProperties.hasFireResistance && config.badThings.showFire)
+            if ((playerProperties.isOnFire || playerProperties.isInFireOrLava) && !playerProperties.hasFireResistance && config.badThings.showFire)
                 value += minus + Calculations.emojiOrText("text.onebar.fireEmoji","text.onebar.fire", false, playerProperties.burningMultiplier);
-            if (playerProperties.isOnFire && playerProperties.hasFireResistance && config.badThings.showFire)
+            if ((playerProperties.isOnFire || playerProperties.isInFireOrLava) && playerProperties.hasFireResistance && config.badThings.showFire)
                 value += minus + para + "m" + Calculations.emojiOrText("text.onebar.fireEmoji","text.onebar.fire", false, playerProperties.burningMultiplier) + para + "r";
             if (playerProperties.hasLevitation && !playerProperties.isInWater && config.badThings.showLevitation)
                 value += minus + Calculations.emojiOrText("text.onebar.levitationEmoji", "text.onebar.levitation", false, playerProperties.levitationTime);
