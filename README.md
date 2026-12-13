@@ -122,6 +122,7 @@ The mod only uses client-side data, so it is never needed on a server. There are
 |-|-|-|-|-|-|-|
 | Armor | White | ▔ |  |  | Above OneBar, above mount health | Equivalent of vanilla's armor indicator; also shown for horses if applicable |
 | Armor durability | Light blue | ▔ |  |  | Overlaid on armor bar | Opt-in, width adapts to armor bar or armor bar segment |
+| Low armor durability indicator |  |  | -⛑ <br/>-👕 <br/>-👖 <br/>-👢 | -Lh <br/>-Lc <br/>-Ll <br/>-Lb | OneBar | Opt-in, shows an indicator for each worn armor piece with durability at or below the configurable threshold (default 10, slider range 1-50). |
 | Segmented armor | White | ▔ |  |  | Above OneBar | Opt-in, similar to normal bar but each armor piece is a separate bar |
 | Elytra durability | Purple | ▔ |  |  | Armor bar area | Normal armor bar: displayed as a full-width overlay only when flying; segmented armor bar: displayed constantly as a diamond-width bar at chest segment. |
 | Shield durability | Gray | ▔ |  |  | Armor bar area | Opt-in, full-width durability bar overlaying armor bar only when holding up a shield |
