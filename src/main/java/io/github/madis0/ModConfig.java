@@ -143,6 +143,11 @@ public class ModConfig implements ConfigData {
         @ConfigEntry.ColorPicker(allowAlpha = true)
         public int armorDurabilityColor = 0xA600B8D4;
         @ConfigEntry.Gui.Tooltip
+        public boolean showArmorDurabilityIndicator = false;
+        @ConfigEntry.Gui.Tooltip
+        @ConfigEntry.BoundedDiscrete(max = 50, min = 1)
+        public int armorDurabilityIndicatorThreshold = 10;
+        @ConfigEntry.Gui.Tooltip
         public boolean showSegmentedArmorBar = false;
         @ConfigEntry.Gui.Tooltip
         public boolean showElytraDurabilityBar = true;

@@ -178,6 +178,14 @@ public class OneBarElements {
             renderLeftToRightBar(playerProperties.shieldAxedCooldown, playerProperties.shieldAxedMaxCooldown, config.armor.shieldCooldownColor, clientProperties.armorStartH, clientProperties.armorEndH);
     }
 
+    private String armorDurabilityIndicator(EquipmentSlot slot, String emojiPhrase, String textPhrase){
+        ItemStack armorItem = Objects.requireNonNull(client.player).getItemBySlot(slot);
+        if (armorItem.isEmpty() || !armorItem.isDamageableItem()
+                || armorItem.getMaxDamage() - armorItem.getDamageValue() > config.armor.armorDurabilityIndicatorThreshold)
+            return "";
+        return "-" + Calculations.emojiOrText(emojiPhrase, textPhrase, false);
+    }
+
     private void saturationBar(){
         renderLeftToRightBar(playerProperties.saturationRaw, playerProperties.maxFoodLevelRaw, config.goodThings.saturationColor, clientProperties.saturationStartH, clientProperties.saturationEndH);
     }
@@ -251,7 +259,7 @@ public class OneBarElements {
     }
 
     private void fireBar(){
-        if (playerProperties.isBurning && !playerProperties.hasFireResistance){
+        if ((playerProperties.isOnFire || playerProperties.isInFireOrLava) && !playerProperties.hasFireResistance){
             renderRightToLeftBar((playerProperties.maxHealthRaw - playerProperties.healthRaw) + playerProperties.burningMultiplier, playerProperties.maxHealthRaw, config.badThings.fireColor);
         }
     }
@@ -261,7 +269,7 @@ public class OneBarElements {
 
         String value = "";
         boolean showHealthParentheses = config.textSettings.estimatesParentheses &&
-                (((hasHunger || playerProperties.hasHungerEffect && !config.disableHunger || playerProperties.isUnderwater || playerProperties.isFreezing || playerProperties.isBurning || playerProperties.hasAbsorption || (playerProperties.hasResistance && config.goodThings.showResistance)) &&
+                (((hasHunger || playerProperties.hasHungerEffect && !config.disableHunger || playerProperties.isUnderwater || playerProperties.isFreezing || playerProperties.isOnFire || playerProperties.hasAbsorption || (playerProperties.hasResistance && config.goodThings.showResistance)) &&
                 ((playerProperties.naturalRegenerationHealth > playerProperties.health && !config.uhcMode) || playerProperties.hasRegeneration || playerProperties.isStarving && !config.disableHunger || playerProperties.hasPoison || playerProperties.hasWither || playerProperties.isGettingFreezeDamage
                         || playerProperties.isBurningOnFire || playerProperties.isDrowning || playerProperties.isSuffocating)) || (playerProperties.levitationFallHurts && playerProperties.hasLevitation && config.badThings.showFallHeight)
                 || (playerProperties.normalFallHurts && !playerProperties.hasLevitation && config.badThings.showFallHeight));
@@ -276,9 +284,7 @@ public class OneBarElements {
         final String pEnd = ")";
 
         if(config.textSettings.showText) {
-
             // Health values
-
             if (config.healthEstimates && showHealthParentheses)
                 value += pStart;
 
@@ -303,8 +309,10 @@ public class OneBarElements {
                     value += arrowRight + Calculations.makeFraction(playerProperties.witherHealth, config.textSettings.estimatesItalic);
                 if (playerProperties.isWardenAngry)
                     value += arrowRight + Calculations.makeFraction(0, config.textSettings.estimatesItalic);
-                if (playerProperties.isGettingFreezeDamage)
+                if (playerProperties.isGettingFreezeDamage && !playerProperties.hasFreezingEffect)
                     value += arrowRight + Calculations.makeFraction(0, config.textSettings.estimatesItalic);
+                if (playerProperties.isGettingFreezeDamage && playerProperties.hasFreezingEffect)
+                    value += arrowRight + Calculations.makeFraction(playerProperties.freezingEffectHealthEstimate, config.textSettings.estimatesItalic);
                 if (playerProperties.isBurningOnFire)
                     value += arrowRight + Calculations.makeFraction(0, config.textSettings.estimatesItalic);
                 if (playerProperties.isDrowning)
@@ -317,7 +325,6 @@ public class OneBarElements {
         }
 
         // Additive values
-
         if (playerProperties.hasAbsorption)
             value += plus + Calculations.emojiOrText("text.onebar.absorptionEmoji","text.onebar.absorption", true, Calculations.makeFraction(playerProperties.absorption, false));
 
@@ -336,7 +343,6 @@ public class OneBarElements {
                 value += plus + para + "m" + Calculations.emojiOrText("text.onebar.totemOfUndyingEmoji","text.onebar.totemOfUndying", false, playerProperties.amountTotemOfUndying) + para + "r";
 
             // Subtractive values
-
             if(playerProperties.isWardenNear && config.badThings.showWarden)
                 value += minus + Calculations.emojiOrText("text.onebar.wardenEmoji","text.onebar.warden",false, Calculations.makeFraction(playerProperties.wardenDanger, false));
             if (playerProperties.isUnderwater && !playerProperties.hasWaterBreathing && !playerProperties.hasWaterPause)
@@ -347,11 +353,13 @@ public class OneBarElements {
                 value += minus + Calculations.emojiOrText("text.onebar.airPauseEmoji","text.onebar.airPause", false, Calculations.makeFraction(playerProperties.air, false));
             if (playerProperties.isUnderwater && playerProperties.hasWaterBreathing && playerProperties.hasWaterPause)
                 value += minus + para + "m" + Calculations.emojiOrText("text.onebar.airPauseEmoji","text.onebar.airPause", false, Calculations.makeFraction(playerProperties.air, false)) + para + "r";
-            if (playerProperties.isFreezing)
+            if (playerProperties.isFreezing && !playerProperties.hasFreezingResistance)
                 value += minus + Calculations.emojiOrText("text.onebar.freezeEmoji", "text.onebar.freeze", false, Calculations.makeFraction(playerProperties.freeze, false));
-            if (playerProperties.isBurning && !playerProperties.hasFireResistance && config.badThings.showFire)
+            if (playerProperties.isFreezing && playerProperties.hasFreezingResistance)
+                value += minus + para + "m" + Calculations.emojiOrText("text.onebar.freezeEmoji", "text.onebar.freeze", false, Calculations.makeFraction(playerProperties.freeze, false) + para + "r");
+            if ((playerProperties.isOnFire || playerProperties.isInFireOrLava) && !playerProperties.hasFireResistance && config.badThings.showFire)
                 value += minus + Calculations.emojiOrText("text.onebar.fireEmoji","text.onebar.fire", false, playerProperties.burningMultiplier);
-            if (playerProperties.isBurning && playerProperties.hasFireResistance && config.badThings.showFire)
+            if ((playerProperties.isOnFire || playerProperties.isInFireOrLava) && playerProperties.hasFireResistance && config.badThings.showFire)
                 value += minus + para + "m" + Calculations.emojiOrText("text.onebar.fireEmoji","text.onebar.fire", false, playerProperties.burningMultiplier) + para + "r";
             if (playerProperties.hasLevitation && !playerProperties.isInWater && config.badThings.showLevitation)
                 value += minus + Calculations.emojiOrText("text.onebar.levitationEmoji", "text.onebar.levitation", false, playerProperties.levitationTime);
@@ -377,8 +385,14 @@ public class OneBarElements {
                 value += minus + Calculations.emojiOrText("text.onebar.raidOmenEmoji","text.onebar.raidOmen", false, playerProperties.raidOmenWaves);
             if (playerProperties.hasTrialOmen && config.badThings.showOmens)
                 value += minus + Calculations.emojiOrText("text.onebar.trialOmenEmoji","text.onebar.trialOmen", false, playerProperties.trialOmenMinutes);
-            if(playerProperties.isVisibleOnLocatorBar && config.otherBars.showLocatability)
+            if (playerProperties.isVisibleOnLocatorBar && config.otherBars.showLocatability)
                 value += minus + Calculations.emojiOrText("text.onebar.locatorEmoji","text.onebar.locator", false, (Object) null);
+            if (config.armor.showArmorDurabilityIndicator) {
+                value += armorDurabilityIndicator(EquipmentSlot.HEAD, "text.onebar.lowDurabilityHelmetEmoji", "text.onebar.lowDurabilityHelmet");
+                value += armorDurabilityIndicator(EquipmentSlot.CHEST, "text.onebar.lowDurabilityChestplateEmoji", "text.onebar.lowDurabilityChestplate");
+                value += armorDurabilityIndicator(EquipmentSlot.LEGS, "text.onebar.lowDurabilityLeggingsEmoji", "text.onebar.lowDurabilityLeggings");
+                value += armorDurabilityIndicator(EquipmentSlot.FEET, "text.onebar.lowDurabilityBootsEmoji", "text.onebar.lowDurabilityBoots");
+            }
             if (clientProperties.isHardcore)
                 value += minus + Calculations.emojiOrText("text.onebar.hardcoreEmoji","text.onebar.hardcore", false, (Object) null);
             if (hasHunger || (playerProperties.hasHungerEffect && config.healthEstimates && !config.disableHunger))

@@ -133,16 +133,22 @@ public class PlayerProperties {
 
     public final boolean isSuffocating;
 
-    public final boolean isBurning;
+    public final boolean isOnFire;
+    public final boolean isInFireOrLava;
     public final boolean isBurningOnFire;
-    public static boolean isBurningOnSoulFire;
     public int burningMultiplier;
+    private static Player fireSourceContactPlayer;
+    private static int fireSourceContactTick = Integer.MIN_VALUE;
+    private static int fireSourceContactMultiplier;
 
     public final int maxFreezeRaw;
     public final int freezeRaw;
     public final int freeze;
     public final boolean isFreezing;
     public final boolean isGettingFreezeDamage;
+    public final boolean hasFreezingEffect;
+    public final boolean hasFreezingResistance;
+    public int freezingEffectHealthEstimate;
 
     public int maxLevitationTimeRaw;
     public final int levitationTimeRaw;
@@ -235,6 +241,7 @@ public class PlayerProperties {
         hasWindCharged = playerEntity.hasEffect(MobEffects.WIND_CHARGED);
         hasInfested = playerEntity.hasEffect(MobEffects.INFESTED);
         hasLevitation = playerEntity.hasEffect(MobEffects.LEVITATION);
+        hasFreezingEffect = playerEntity.hasEffect(MobEffects.FREEZING);
 
         healthRaw = playerEntity.getHealth();
         maxHealthRaw = playerEntity.getMaxHealth();
@@ -356,7 +363,10 @@ public class PlayerProperties {
 
         isSuffocating = playerEntity.isInWall();
 
-        isBurning = playerEntity.displayFireAnimation();
+        isOnFire = playerEntity.isOnFire();
+        boolean isInLava = playerEntity.isInLava();
+        int fireSourceMultiplier = getFireSourceContactMultiplier(playerEntity);
+        isInFireOrLava = isInLava || fireSourceMultiplier > 0;
 
         int currentFireTicks = playerEntity.getRemainingFireTicks();
 
@@ -364,25 +374,39 @@ public class PlayerProperties {
         final int BURNING_FIRE_TICKS = 160;
         final int IN_LAVA_FIRE_TICKS = 300;
 
-        if (currentFireTicks != BURNING_FIRE_TICKS) {
-            isBurningOnSoulFire = false;
-        }
-
-        if (currentFireTicks == NO_FIRE_TICKS && isBurning) {
+        if (isInLava || currentFireTicks == IN_LAVA_FIRE_TICKS) {
+            burningMultiplier = 4;
+        } else if (fireSourceMultiplier > 0) {
+            burningMultiplier = fireSourceMultiplier;
+        } else if (currentFireTicks == NO_FIRE_TICKS && isOnFire) {
             burningMultiplier = 1; // Burning in air.
         } else if (currentFireTicks == BURNING_FIRE_TICKS) {
-            burningMultiplier = isBurningOnSoulFire ? 3 : 2; // 3 for soul fire, 2 for normal fire.
-        } else if (currentFireTicks == IN_LAVA_FIRE_TICKS) {
-            burningMultiplier = 4; // Burning in lava.
+            burningMultiplier = 2; // Burning in fire.
         }
 
-        isBurningOnFire = isBurning && !hasFireResistance;
+        isBurningOnFire = isOnFire && !hasFireResistance;
 
         maxFreezeRaw = playerEntity.getTicksRequiredToFreeze();
         freezeRaw = playerEntity.getTicksFrozen();
         freeze = freezeRaw / (int) Calculations.getPrettyDivisor(maxFreezeRaw, maxArmor);
-        isFreezing = freezeRaw > 0;
+        isFreezing = freezeRaw > 0 || hasFreezingEffect;
+        hasFreezingResistance = burningMultiplier > 1 || (playerEntity.getItemBySlot(EquipmentSlot.HEAD).getItem() == Items.LEATHER_HELMET ||
+                playerEntity.getItemBySlot(EquipmentSlot.CHEST).getItem() == Items.LEATHER_CHESTPLATE ||
+                playerEntity.getItemBySlot(EquipmentSlot.LEGS).getItem() == Items.LEATHER_LEGGINGS ||
+                playerEntity.getItemBySlot(EquipmentSlot.FEET).getItem() == Items.LEATHER_BOOTS);
         isGettingFreezeDamage = playerEntity.isFullyFrozen() && !difficulty.equals(Difficulty.PEACEFUL);
+        freezingEffectHealthEstimate = health;
+        MobEffectInstance freezingEffect = playerEntity.getEffect(MobEffects.FREEZING);
+        if (freezingEffect != null && !hasFreezingResistance && !difficulty.equals(Difficulty.PEACEFUL)) {
+            if (freezingEffect.isInfiniteDuration()) {
+                freezingEffectHealthEstimate = 0;
+            } else {
+                int ticksUntilFullyFrozen = Math.max(maxFreezeRaw - freezeRaw, 0);
+                int ticksFullyFrozen = Math.max(freezingEffect.getDuration() - ticksUntilFullyFrozen, 0);
+                float estimatedDamage = ticksFullyFrozen * 1.5F / 40; // 1.5 health every 40 ticks
+                freezingEffectHealthEstimate = Mth.ceil(Math.max(healthRaw - estimatedDamage, 0));
+            }
+        }
 
         maxLevitationTimeRaw = 200;
         levitationTimeRaw = hasLevitation ? Math.max(Objects.requireNonNull(playerEntity.getEffect(MobEffects.LEVITATION)).getDuration(), 0) : 0;
@@ -390,13 +414,13 @@ public class PlayerProperties {
         levitationTime = levitationTimeRaw / (int) Calculations.getPrettyDivisor(maxLevitationTimeRaw, maxLevitationTime);
 
         belowBlockYRaw = playerEntity.getY();
-        double y = (int)playerEntity.getY();
+        double y = Math.floor(playerEntity.getY()) + 1;
         double voidLimit = -128;
         BlockState state; //TODO: use material to determine fall damage
         if(playerEntity.level() != null && (!playerEntity.onGround() || playerEntity.isShiftKeyDown())){
             var world = playerEntity.level();
-            var x = (int)playerEntity.getX();
-            var z = (int)playerEntity.getZ();
+            var x = Mth.floor(playerEntity.getX());
+            var z = Mth.floor(playerEntity.getZ());
             while((state = world.getBlockState(new BlockPos(x, (int)--y, z))).isAir() && y >= voidLimit) { //TODO: detect if block is solid and what height it has
                 belowBlockYRaw = y;
             }
@@ -572,8 +596,23 @@ public class PlayerProperties {
         }
     }
 
-    public static void setPlayerBurningOnSoulFire(boolean isBurning){
-        isBurningOnSoulFire = isBurning;
+    public static void markFireSourceContact(Player player, int multiplier) {
+        if (fireSourceContactPlayer != player || fireSourceContactTick != player.tickCount) {
+            fireSourceContactPlayer = player;
+            fireSourceContactTick = player.tickCount;
+            fireSourceContactMultiplier = multiplier;
+            return;
+        }
+
+        fireSourceContactMultiplier = Math.max(fireSourceContactMultiplier, multiplier);
+    }
+
+    private static int getFireSourceContactMultiplier(Player player) {
+        if (fireSourceContactPlayer != player || fireSourceContactTick != player.tickCount) {
+            return 0;
+        }
+
+        return fireSourceContactMultiplier;
     }
 
     public static void setLocatorBarAvailable(boolean isAvailable){
